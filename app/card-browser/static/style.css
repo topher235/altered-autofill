@@ -1,0 +1,365 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+header {
+  padding: 1rem 1.5rem;
+  background: #16213e;
+  border-bottom: 1px solid #0f3460;
+}
+
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+header h1 {
+  font-size: 1.4rem;
+  color: #fff;
+}
+
+.order-controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.order-controls select {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #0f3460;
+  border-radius: 4px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  font-size: 0.9rem;
+}
+
+.order-controls select:focus {
+  outline: none;
+  border-color: #4a9eff;
+}
+
+.order-controls button {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #0f3460;
+  border-radius: 4px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.order-controls button:hover:not(:disabled) {
+  background: #0f3460;
+}
+
+.order-controls button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tab-bar {
+  display: flex;
+  background: #16213e;
+  border-bottom: 1px solid #0f3460;
+}
+
+.tab-bar .tab {
+  padding: 0.6rem 1.5rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #999;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.tab-bar .tab.active {
+  color: #fff;
+  border-bottom-color: #4a9eff;
+}
+
+.tab-bar .tab:hover:not(.active) {
+  color: #ccc;
+}
+
+.filters {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.filters select,
+.filters input {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #0f3460;
+  border-radius: 4px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  font-size: 0.9rem;
+}
+
+.filters input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.filters select:focus,
+.filters input:focus {
+  outline: none;
+  border-color: #4a9eff;
+}
+
+#card-grid {
+  flex: 1;
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 1rem;
+  align-content: start;
+}
+
+.card-tile {
+  background: #16213e;
+  border-radius: 8px;
+  overflow: hidden;
+  border-top: 3px solid #666;
+  transition: transform 0.15s;
+}
+
+.card-tile:hover {
+  transform: translateY(-2px);
+}
+
+.card-tile .image-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  background: #0f0f1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qty-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: #4a9eff;
+  color: #fff;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  z-index: 2;
+}
+
+.card-controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.4rem;
+  background: rgba(0, 0, 0, 0.75);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.card-tile:hover .card-controls {
+  opacity: 1;
+}
+
+.card-tile.order-view .card-controls {
+  opacity: 1;
+}
+
+.card-controls button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #4a9eff;
+  background: #1a1a2e;
+  color: #4a9eff;
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-controls button:hover {
+  background: #4a9eff;
+  color: #fff;
+}
+
+.card-controls .qty-display {
+  color: #fff;
+  font-weight: 600;
+  font-size: 0.9rem;
+  min-width: 20px;
+  text-align: center;
+}
+
+.order-workflow {
+  grid-column: 1 / -1;
+  padding: 0.75rem 1rem;
+  background: #16213e;
+  border-radius: 8px;
+  border: 1px solid #0f3460;
+  margin-bottom: 0.5rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.order-summary {
+  font-size: 0.9rem;
+  color: #ccc;
+}
+
+.workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.workflow-actions button {
+  min-height: 34px;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid #0f3460;
+  border-radius: 4px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.workflow-actions button:hover:not(:disabled) {
+  background: #0f3460;
+}
+
+.workflow-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.workflow-status {
+  min-height: 1rem;
+  color: #9bb8d8;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.new-order-input {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.new-order-input input {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #4a9eff;
+  border-radius: 4px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  font-size: 0.9rem;
+}
+
+.new-order-input button {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #0f3460;
+  border-radius: 4px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.new-order-input button:hover {
+  background: #0f3460;
+}
+
+.card-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.card-tile .card-info {
+  padding: 0.5rem 0.6rem;
+}
+
+.card-tile .card-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fff;
+  margin-bottom: 0.25rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-tile .card-meta {
+  font-size: 0.75rem;
+  color: #999;
+}
+
+.pagination {
+  padding: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: #16213e;
+  border-top: 1px solid #0f3460;
+}
+
+.pagination button {
+  padding: 0.4rem 1rem;
+  border: 1px solid #0f3460;
+  border-radius: 4px;
+  background: #1a1a2e;
+  color: #e0e0e0;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.pagination button:hover:not(:disabled) {
+  background: #0f3460;
+}
+
+.pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#page-info {
+  font-size: 0.9rem;
+}
+
+.loading {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 3rem;
+  color: #999;
+  font-size: 1.1rem;
+}

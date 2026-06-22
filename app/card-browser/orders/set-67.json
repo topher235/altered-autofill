@@ -1,0 +1,35 @@
+{
+  "name": "set-67",
+  "created": "2026-06-09T15:27:44.960829+00:00",
+  "default_cardback": null,
+  "cards": {
+    "ALT_ALIZE_A_AX_35_C": {
+      "name": "Vaike, Energy Pioneer",
+      "set_ref": "ALIZE",
+      "set_name": "Trial by Frost",
+      "faction_ref": "AX",
+      "faction_name": "Axiom",
+      "faction_color": "#8c432a",
+      "card_type": "Character",
+      "rarity": "Common",
+      "image_url": "/api/images/en/ALIZE/ALT_ALIZE_A_AX_35_C.jpg",
+      "lang": "EN",
+      "quantity": 1,
+      "reference": "ALT_ALIZE_A_AX_35_C"
+    },
+    "ALT_ALIZE_A_AX_35_R1": {
+      "name": "Vaike, Energy Pioneer",
+      "set_ref": "ALIZE",
+      "set_name": "Trial by Frost",
+      "faction_ref": "AX",
+      "faction_name": "Axiom",
+      "faction_color": "#8c432a",
+      "card_type": "Character",
+      "rarity": "Rare",
+      "image_url": "/api/images/en/ALIZE/ALT_ALIZE_A_AX_35_R1.jpg",
+      "lang": "EN",
+      "quantity": 1,
+      "reference": "ALT_ALIZE_A_AX_35_R1"
+    }
+  }
+}

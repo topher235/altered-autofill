@@ -1,0 +1,11 @@
+# app runtime and downloaded dependencies
+app/vendor/
+app/.uv-bin/
+app/.venv/
+
+# generated user output
+output/print/
+
+# env
+__pycache__/
+app/CLAUDE.md

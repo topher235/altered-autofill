@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Altered TCG Card Browser</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <h1>Altered TCG Card Browser</h1>
+      <div class="order-controls">
+        <select id="order-select">
+          <option value="">-- No Order --</option>
+        </select>
+        <button id="new-order-btn">+ New Order</button>
+        <button id="add-all-btn" disabled>Add all</button>
+        <button id="delete-order-btn" disabled>Delete</button>
+      </div>
+    </div>
+    <div class="filters" id="filters-bar">
+      <select id="lang-filter">
+        <option value="EN">English</option>
+        <option value="FR">French</option>
+        <option value="ES">Spanish</option>
+        <option value="IT">Italian</option>
+        <option value="DE">German</option>
+      </select>
+      <select id="set-filter">
+        <option value="">All Sets</option>
+      </select>
+      <select id="faction-filter">
+        <option value="">All Factions</option>
+      </select>
+      <input id="search-input" type="text" placeholder="Search by name...">
+    </div>
+  </header>
+  <nav class="tab-bar">
+    <button class="tab active" data-tab="browse">Browse</button>
+    <button class="tab" data-tab="order">Order (<span id="order-count">0</span>)</button>
+  </nav>
+  <main id="card-grid"></main>
+  <footer class="pagination">
+    <button id="prev-btn" disabled>Previous</button>
+    <span id="page-info">Page 1 of 1</span>
+    <button id="next-btn" disabled>Next</button>
+  </footer>
+  <script src="/app.js"></script>
+</body>
+</html>
