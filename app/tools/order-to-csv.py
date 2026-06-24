@@ -55,7 +55,7 @@ def batch_output_path(output_path, batch_number):
 
 
 def write_csv(path, batch, ext, id_prefix, back_query, back_id):
-    out = open(path, "w", newline="") if path else sys.stdout
+    out = open(path, "w", newline="", encoding="utf-8") if path else sys.stdout
     try:
         writer = csv.DictWriter(out, fieldnames=CSV_HEADERS)
         writer.writeheader()
@@ -140,7 +140,7 @@ def main():
         print(f"Order not found: {order_path}", file=sys.stderr)
         sys.exit(1)
 
-    with open(order_path) as f:
+    with open(order_path, encoding="utf-8") as f:
         order = json.load(f)
 
     ext = normalise_extension(args.ext)

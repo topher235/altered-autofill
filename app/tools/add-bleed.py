@@ -166,7 +166,7 @@ def main():
         print(f"Order not found: {order_path}", file=sys.stderr)
         sys.exit(1)
 
-    with open(order_path) as f:
+    with open(order_path, encoding="utf-8") as f:
         order = json.load(f)
 
     cut_in = (args.cut_w_in, args.cut_h_in)

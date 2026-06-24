@@ -102,14 +102,14 @@ def load_cards():
             file = set_dir / f"{set_dir.name}_{lang}.json"
             if not file.exists():
                 continue
-            with open(file) as f:
+            with open(file, encoding="utf-8") as f:
                 raw = json.load(f)
             cards_by_lang.setdefault(lang, []).extend(raw)
 
 
 def load_filters():
     global filter_data
-    with open(META_PATH / "filter_data_en.json") as f:
+    with open(META_PATH / "filter_data_en.json", encoding="utf-8") as f:
         filter_data = json.load(f)
 
 
@@ -224,7 +224,7 @@ def command_error(message: str, result: subprocess.CompletedProcess, status_code
 def load_csv_front_ids(csv_paths: list[Path]) -> list[str]:
     front_ids = []
     for csv_path in csv_paths:
-        with open(csv_path, newline="") as f:
+        with open(csv_path, newline="", encoding="utf-8") as f:
             front_ids.extend(
                 row["Front ID"] for row in csv.DictReader(f) if row.get("Front ID")
             )
@@ -245,7 +245,7 @@ def clear_order_csv_outputs(csv_path: Path):
 
 
 def write_prep_manifest(order_name: str, csv_paths: list[Path], xml_path: Path, front_ids: list[str]):
-    with open(PREP_MANIFEST_PATH, "w") as f:
+    with open(PREP_MANIFEST_PATH, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "order": order_name,
@@ -368,7 +368,7 @@ def validate_cards_xml(cards_xml: Path) -> tuple[bool, str]:
         return False, f"{cards_xml.name} does not contain any front images."
 
     if PREP_MANIFEST_PATH.exists():
-        with open(PREP_MANIFEST_PATH) as f:
+        with open(PREP_MANIFEST_PATH, encoding="utf-8") as f:
             manifest = json.load(f)
         expected_front_ids = set(manifest.get("front_ids", []))
         actual_front_ids = set(xml_front_ids)
@@ -474,7 +474,7 @@ def list_orders():
     ORDERS_PATH.mkdir(exist_ok=True)
     orders = []
     for f in sorted(ORDERS_PATH.glob("*.json")):
-        with open(f) as fh:
+        with open(f, encoding="utf-8") as fh:
             data = json.load(fh)
         cards = data.get("cards", {})
         orders.append({
@@ -504,7 +504,7 @@ def create_order(body: CreateOrderBody):
         "default_cardback": None,
         "cards": {},
     }
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(order, f, indent=2)
     return order
 
@@ -514,7 +514,7 @@ def get_order(name: str):
     path = resolve_order_path(name)
     if path is None or not path.exists():
         return JSONResponse({"error": "Order not found"}, status_code=404)
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -532,13 +532,13 @@ def update_card_in_order(name: str, reference: str, body: UpdateCardBody):
     path = resolve_order_path(name)
     if path is None or not path.exists():
         return JSONResponse({"error": "Order not found"}, status_code=404)
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         order = json.load(f)
     if body.quantity > 0:
         order["cards"][reference] = {**body.card, "quantity": body.quantity, "reference": reference}
     else:
         order["cards"].pop(reference, None)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(order, f, indent=2)
     return order
 
@@ -551,7 +551,7 @@ def add_filtered_cards_to_order(name: str, body: AddFilteredCardsBody):
 
     matching_cards = filter_cards(body.lang, body.set, body.faction, body.search)
 
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         order = json.load(f)
 
     for card in matching_cards:
@@ -561,7 +561,7 @@ def add_filtered_cards_to_order(name: str, body: AddFilteredCardsBody):
         quantity = existing.get("quantity", 0) + 1
         order["cards"][reference] = {**card_data, "quantity": quantity, "reference": reference}
 
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(order, f, indent=2)
 
     return {"order": order, "added": len(matching_cards)}
@@ -573,7 +573,7 @@ def prepare_mpc_files(name: str):
     if path is None or not path.exists():
         return JSONResponse({"error": "Order not found"}, status_code=404)
 
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         order = json.load(f)
 
     OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
