@@ -46,6 +46,11 @@ header h1 {
   font-size: 0.9rem;
 }
 
+.order-controls select.no-order {
+  border-color: #e74c3c;
+  background: #2a1a1a;
+}
+
 .order-controls select:focus {
   outline: none;
   border-color: #4a9eff;

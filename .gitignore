@@ -5,6 +5,7 @@ app/.venv/
 
 # generated user output
 output/print/
+app/card-browser/orders/
 
 # env
 __pycache__/

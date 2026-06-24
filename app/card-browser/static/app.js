@@ -45,6 +45,7 @@ function updateOrderActionButtons() {
   const hasSelectedOrder = Boolean(orderSelect.value || state.currentOrderName);
   addAllBtn.disabled = !hasSelectedOrder;
   deleteOrderBtn.disabled = !hasSelectedOrder;
+  orderSelect.classList.toggle("no-order", !hasSelectedOrder);
 }
 
 function setWorkflowMessage(message) {

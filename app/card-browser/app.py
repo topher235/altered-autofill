@@ -425,14 +425,25 @@ def desktop_tool_python() -> Path:
 def ensure_desktop_tool_venv() -> tuple[bool, str]:
     python_path = desktop_tool_python()
     requirements_path = MPC_DESKTOP_TOOL_PATH / "requirements.txt"
+    marker_path = MPC_DESKTOP_TOOL_PATH / ".venv" / ".deps-installed"
 
     if not requirements_path.exists():
         return False, f"Missing MPC Autofill requirements file: {requirements_path}"
 
-    if not python_path.exists():
+    needs_install = not python_path.exists()
+
+    if needs_install:
         create = run_command([sys.executable, "-m", "venv", str(python_path.parent.parent)])
         if create.returncode != 0:
             return False, create.stderr or create.stdout or "Failed to create MPC Autofill environment."
+
+    reqs_mtime = requirements_path.stat().st_mtime
+    if not needs_install and marker_path.exists():
+        try:
+            if float(marker_path.read_text().strip()) >= reqs_mtime:
+                return True, ""
+        except (ValueError, OSError):
+            pass
 
     install = run_command([
         str(python_path),
@@ -445,6 +456,7 @@ def ensure_desktop_tool_venv() -> tuple[bool, str]:
     if install.returncode != 0:
         return False, install.stderr or install.stdout or "Failed to install MPC Autofill dependencies."
 
+    marker_path.write_text(str(reqs_mtime))
     return True, ""
 
 
@@ -671,6 +683,9 @@ def run_mpc_autofill_for_order(name: str):
     python_path = desktop_tool_python()
     archive_other_xmls(order_xml)
     try:
+        popen_kwargs: dict = {"cwd": MPC_DESKTOP_TOOL_PATH}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_CONSOLE
         subprocess.Popen(
             [
                 str(python_path),
@@ -678,7 +693,7 @@ def run_mpc_autofill_for_order(name: str):
                 "--directory",
                 str(OUTPUT_PATH),
             ],
-            cwd=MPC_DESKTOP_TOOL_PATH,
+            **popen_kwargs,
         )
     except OSError as e:
         return JSONResponse({"error": str(e)}, status_code=500)
