@@ -2,6 +2,9 @@ const state = {
   lang: "EN",
   set: "",
   faction: "",
+  cardType: "",
+  subtype: "",
+  rarity: "",
   search: "",
   page: 1,
   totalPages: 1,
@@ -22,6 +25,9 @@ const nextBtn = document.getElementById("next-btn");
 const langFilter = document.getElementById("lang-filter");
 const setFilter = document.getElementById("set-filter");
 const factionFilter = document.getElementById("faction-filter");
+const typeFilter = document.getElementById("type-filter");
+const subtypeFilter = document.getElementById("subtype-filter");
+const rarityFilter = document.getElementById("rarity-filter");
 const searchInput = document.getElementById("search-input");
 const filtersBar = document.getElementById("filters-bar");
 const pagination = document.querySelector(".pagination");
@@ -87,6 +93,30 @@ async function loadFilters() {
     opt.textContent = f.name;
     factionFilter.appendChild(opt);
   }
+
+  data.cardType.sort((a, b) => a.name.localeCompare(b.name));
+  for (const t of data.cardType) {
+    const opt = document.createElement("option");
+    opt.value = t.reference;
+    opt.textContent = t.name;
+    typeFilter.appendChild(opt);
+  }
+
+  data.cardSubTypes.sort((a, b) => a.name.localeCompare(b.name));
+  for (const s of data.cardSubTypes) {
+    const opt = document.createElement("option");
+    opt.value = s.reference;
+    opt.textContent = s.name;
+    subtypeFilter.appendChild(opt);
+  }
+
+  data.rarity.sort((a, b) => a.name.localeCompare(b.name));
+  for (const r of data.rarity) {
+    const opt = document.createElement("option");
+    opt.value = r.reference;
+    opt.textContent = r.name;
+    rarityFilter.appendChild(opt);
+  }
 }
 
 async function loadCards() {
@@ -96,6 +126,9 @@ async function loadCards() {
     lang: state.lang,
     set: state.set,
     faction: state.faction,
+    card_type: state.cardType,
+    subtype: state.subtype,
+    rarity: state.rarity,
     search: state.search,
     page: state.page,
   });
@@ -375,6 +408,9 @@ async function addAllFilteredCards() {
           lang: state.lang,
           set: state.set,
           faction: state.faction,
+          card_type: state.cardType,
+          subtype: state.subtype,
+          rarity: state.rarity,
           search: state.search,
         }),
       }
@@ -610,6 +646,24 @@ setFilter.addEventListener("change", () => {
 
 factionFilter.addEventListener("change", () => {
   state.faction = factionFilter.value;
+  state.page = 1;
+  loadCards();
+});
+
+typeFilter.addEventListener("change", () => {
+  state.cardType = typeFilter.value;
+  state.page = 1;
+  loadCards();
+});
+
+subtypeFilter.addEventListener("change", () => {
+  state.subtype = subtypeFilter.value;
+  state.page = 1;
+  loadCards();
+});
+
+rarityFilter.addEventListener("change", () => {
+  state.rarity = rarityFilter.value;
   state.page = 1;
   loadCards();
 });

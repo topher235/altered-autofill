@@ -58,18 +58,39 @@ class AddFilteredCardsBody(BaseModel):
     set: str = ""
     faction: str = ""
     search: str = ""
+    card_type: str = ""
+    subtype: str = ""
+    rarity: str = ""
 
 cards_by_lang: dict[str, list[dict]] = {}
 filter_data: dict = {}
 
 
-def filter_cards(lang: str, set_ref: str = "", faction: str = "", search: str = "") -> list[dict]:
+def filter_cards(
+    lang: str,
+    set_ref: str = "",
+    faction: str = "",
+    search: str = "",
+    card_type: str = "",
+    subtype: str = "",
+    rarity: str = "",
+) -> list[dict]:
     cards = cards_by_lang.get(lang.upper(), [])
 
     if set_ref:
         cards = [c for c in cards if c.get("cardSet", {}).get("reference") == set_ref]
     if faction:
         cards = [c for c in cards if c.get("mainFaction", {}).get("reference") == faction]
+    if card_type:
+        cards = [c for c in cards if c.get("cardType", {}).get("reference") == card_type]
+    if subtype:
+        cards = [
+            c
+            for c in cards
+            if any(st.get("reference") == subtype for st in c.get("cardSubTypes", []))
+        ]
+    if rarity:
+        cards = [c for c in cards if c.get("rarity", {}).get("reference") == rarity]
     if search:
         term = search.lower()
         cards = [c for c in cards if term in c.get("name", "").lower()]
@@ -137,9 +158,24 @@ def get_filters():
         {"reference": f["reference"], "name": f["name"], "color": f["color"]}
         for f in filter_data.get("factions", [])
     ]
+    card_types = [
+        {"reference": t["reference"], "name": t["name"]}
+        for t in filter_data.get("cardType", [])
+    ]
+    subtypes = [
+        {"reference": s["reference"], "name": s["name"]}
+        for s in filter_data.get("cardSubTypes", [])
+    ]
+    rarities = [
+        {"reference": r["reference"], "name": r["name"]}
+        for r in filter_data.get("rarity", [])
+    ]
     return {
         "sets": sets + reward_sets,
         "factions": factions,
+        "cardType": card_types,
+        "cardSubTypes": subtypes,
+        "rarity": rarities,
         "languages": LANGUAGES,
     }
 
@@ -150,10 +186,13 @@ def get_cards(
     set: str = Query(""),
     faction: str = Query(""),
     search: str = Query(""),
+    card_type: str = Query(""),
+    subtype: str = Query(""),
+    rarity: str = Query(""),
     page: int = Query(1, ge=1),
 ):
     page_size = 50
-    cards = filter_cards(lang, set, faction, search)
+    cards = filter_cards(lang, set, faction, search, card_type, subtype, rarity)
 
     total = len(cards)
     total_pages = max(1, math.ceil(total / page_size))
@@ -561,7 +600,15 @@ def add_filtered_cards_to_order(name: str, body: AddFilteredCardsBody):
     if path is None or not path.exists():
         return JSONResponse({"error": "Order not found"}, status_code=404)
 
-    matching_cards = filter_cards(body.lang, body.set, body.faction, body.search)
+    matching_cards = filter_cards(
+        body.lang,
+        body.set,
+        body.faction,
+        body.search,
+        body.card_type,
+        body.subtype,
+        body.rarity,
+    )
 
     with open(path, encoding="utf-8") as f:
         order = json.load(f)
