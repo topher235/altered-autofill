@@ -21,11 +21,13 @@ import sys
 from pathlib import Path
 
 from mpc_names import normalise_extension, print_filename
+from riftbound_fetch import cache_path as riftbound_cache_path
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 USER_ROOT = APP_ROOT.parent
 ORDERS_DIR = APP_ROOT / "card-browser" / "orders"
 IMAGES_DIR = APP_ROOT / "vendor" / "Altered-TCG-Card-Database" / "IMAGES"
+RIFTBOUND_CACHE_DIR = APP_ROOT / "vendor" / "riftbound-cache"
 OUTPUT_DIR = USER_ROOT / "output" / "print"
 
 
@@ -39,7 +41,7 @@ def target_dims(dpi, cut_in, bleed_in):
 # --------------------------------------------------------------------------- #
 # OpenCV backend
 # --------------------------------------------------------------------------- #
-def prep_opencv(src, dst, dpi, cut_in, bleed_in, border, min_dpi_warn):
+def prep_opencv(src, dst, dpi, cut_in, bleed_in, border, min_dpi_warn, rotate=False):
     import cv2
     import numpy as np
 
@@ -53,6 +55,9 @@ def prep_opencv(src, dst, dpi, cut_in, bleed_in, border, min_dpi_warn):
         img = (bgr * a + 255.0 * (1 - a)).round().astype(np.uint8)
     elif img.ndim == 2:
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+
+    if rotate:
+        img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
 
     cut_w, cut_h, bleed = target_dims(dpi, cut_in, bleed_in)
 
@@ -84,7 +89,7 @@ def _retag_dpi(path, dpi):
 # --------------------------------------------------------------------------- #
 # Pillow backend
 # --------------------------------------------------------------------------- #
-def prep_pillow(src, dst, dpi, cut_in, bleed_in, border, min_dpi_warn):
+def prep_pillow(src, dst, dpi, cut_in, bleed_in, border, min_dpi_warn, rotate=False):
     from PIL import Image
 
     cut_w, cut_h, bleed = target_dims(dpi, cut_in, bleed_in)
@@ -97,6 +102,9 @@ def prep_pillow(src, dst, dpi, cut_in, bleed_in, border, min_dpi_warn):
         img = Image.alpha_composite(bg, img).convert("RGB")
     else:
         img = img.convert("RGB")
+
+    if rotate:
+        img = img.rotate(-90, expand=True)
 
     eff_dpi = img.width / cut_in[0]
     if eff_dpi < min_dpi_warn:
@@ -187,15 +195,19 @@ def main():
             skipped += 1
             continue
 
-        rel_path = card["image_url"].removeprefix("/api/images/")
-        src = IMAGES_DIR / rel_path
+        game = card.get("game", "altered")
+        if game == "riftbound":
+            src = riftbound_cache_path(card["code"], RIFTBOUND_CACHE_DIR)
+        else:
+            rel_path = card["image_url"].removeprefix("/api/images/")
+            src = IMAGES_DIR / rel_path
         if not src.exists():
             print(f"  x {ref}: source not found at {src}", file=sys.stderr)
             continue
 
         try:
             prep(src, dst, args.dpi, cut_in, args.bleed_in,
-                 args.border, args.min_dpi_warn)
+                 args.border, args.min_dpi_warn, bool(card.get("rotate")))
             ok += 1
         except Exception as e:
             print(f"  x {ref}: {e}", file=sys.stderr)

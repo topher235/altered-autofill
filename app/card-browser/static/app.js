@@ -530,10 +530,77 @@ function renderOrderWorkflow(uniqueCards, totalQty) {
   actions.appendChild(openBtn);
   actions.appendChild(runBtn);
   panel.appendChild(summary);
+  panel.appendChild(renderRiftboundImport());
   panel.appendChild(actions);
   panel.appendChild(status);
 
   return panel;
+}
+
+function renderRiftboundImport() {
+  const section = document.createElement("div");
+  section.className = "riftbound-import";
+
+  const label = document.createElement("label");
+  label.className = "riftbound-import-label";
+  label.textContent =
+    "Import Riftbound deck (Piltover Archive URL or a '3 OGN-045' list):";
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "riftbound-import-input";
+  textarea.rows = 3;
+  textarea.placeholder =
+    "https://piltoverarchive.com/decks/view/...\nor\n3 OGN-045\n1 OGN-280 rotate";
+
+  const button = document.createElement("button");
+  button.textContent =
+    state.workflowBusy === "import" ? "Importing..." : "Import Decklist";
+  button.disabled = Boolean(state.workflowBusy);
+  button.addEventListener("click", () => importRiftbound(textarea, button));
+
+  section.appendChild(label);
+  section.appendChild(textarea);
+  section.appendChild(button);
+  return section;
+}
+
+async function importRiftbound(textarea, button) {
+  if (!state.currentOrderName || state.workflowBusy) return;
+  const source = textarea.value.trim();
+  if (!source) {
+    setWorkflowMessage("Paste a Piltover Archive deck URL or a decklist first.");
+    return;
+  }
+  state.workflowBusy = "import";
+  button.disabled = true;
+  button.textContent = "Importing...";
+  setWorkflowMessage("");
+  try {
+    const res = await fetch(
+      `/api/orders/${encodeURIComponent(state.currentOrderName)}/import-riftbound`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source }),
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Import failed.");
+    state.currentOrder = data.order;
+    state.workflowBusy = "";
+    updateOrderBadge();
+    let message = `Imported ${data.added} Riftbound card${data.added === 1 ? "" : "s"}.`;
+    if (data.failed && data.failed.length) {
+      message += ` ${data.failed.length} failed to download: ${data.failed.join(", ")}.`;
+    }
+    state.workflowMessage = message;
+    renderOrderView();
+  } catch (e) {
+    state.workflowBusy = "";
+    button.disabled = false;
+    button.textContent = "Import Decklist";
+    setWorkflowMessage(e.message);
+  }
 }
 
 async function prepareMpcFiles() {

@@ -27,6 +27,7 @@ TOOLS_PATH = APP_ROOT / "tools"
 OUTPUT_PATH = USER_ROOT / "output" / "print"
 PREP_MANIFEST_PATH = OUTPUT_PATH / "mpc-prep.json"
 MPC_DESKTOP_TOOL_PATH = APP_ROOT / "vendor" / "mpc-autofill" / "desktop-tool"
+RIFTBOUND_CACHE_PATH = APP_ROOT / "vendor" / "riftbound-cache"
 LANGUAGES = ["EN", "FR", "ES", "IT", "DE"]
 
 sys.path.insert(0, str(TOOLS_PATH))
@@ -38,6 +39,8 @@ from mpc_names import (  # noqa: E402
     normalise_extension,
     print_filename,
 )
+import riftbound_decklist  # noqa: E402
+import riftbound_fetch  # noqa: E402
 
 DEFAULT_MPC_CARDSTOCK = "(S30) Standard Smooth"
 DEFAULT_MPC_FOIL = False
@@ -61,6 +64,10 @@ class AddFilteredCardsBody(BaseModel):
     card_type: str = ""
     subtype: str = ""
     rarity: str = ""
+
+
+class ImportRiftboundBody(BaseModel):
+    source: str = ""
 
 cards_by_lang: dict[str, list[dict]] = {}
 filter_data: dict = {}
@@ -220,6 +227,20 @@ def get_image(lang: str, set_ref: str, filename: str):
     return FileResponse(
         image_path,
         media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=31536000"},
+    )
+
+
+@app.get("/api/riftbound-images/{filename}")
+def get_riftbound_image(filename: str):
+    image_path = (RIFTBOUND_CACHE_PATH / filename).resolve()
+    if not str(image_path).startswith(str(RIFTBOUND_CACHE_PATH.resolve())):
+        return FileResponse(status_code=404)
+    if not image_path.exists():
+        return FileResponse(status_code=404)
+    return FileResponse(
+        image_path,
+        media_type="image/png",
         headers={"Cache-Control": "public, max-age=31536000"},
     )
 
@@ -624,6 +645,66 @@ def add_filtered_cards_to_order(name: str, body: AddFilteredCardsBody):
         json.dump(order, f, indent=2)
 
     return {"order": order, "added": len(matching_cards)}
+
+
+RIFTBOUND_FACTION_COLOR = "#5b8def"
+
+
+def riftbound_card_entry(code: str, name: str | None, quantity: int, rotate: bool) -> dict:
+    display_name = name or code
+    return {
+        "game": "riftbound",
+        "reference": code,
+        "code": code,
+        "name": display_name,
+        "quantity": quantity,
+        "rotate": rotate,
+        "image_url": f"/api/riftbound-images/{riftbound_fetch.safe_code(code)}.png",
+        "card_type": "Riftbound",
+        "rarity": "",
+        "faction_color": RIFTBOUND_FACTION_COLOR,
+    }
+
+
+@app.post("/api/orders/{name}/import-riftbound")
+def import_riftbound(name: str, body: ImportRiftboundBody):
+    path = resolve_order_path(name)
+    if path is None or not path.exists():
+        return JSONResponse({"error": "Order not found"}, status_code=404)
+
+    try:
+        parsed = riftbound_decklist.resolve(body.source)
+    except Exception as e:
+        return JSONResponse({"error": f"Could not read decklist: {e}"}, status_code=422)
+
+    if not parsed:
+        return JSONResponse(
+            {"error": "No cards found. Paste a deck URL or a '<qty> <CODE>' list."},
+            status_code=422,
+        )
+
+    with open(path, encoding="utf-8") as f:
+        order = json.load(f)
+
+    added = 0
+    failed = []
+    for code, info in parsed.items():
+        cached = riftbound_fetch.fetch(code, RIFTBOUND_CACHE_PATH)
+        if cached is None:
+            failed.append(code)
+            continue
+        existing = order["cards"].get(code, {})
+        quantity = existing.get("quantity", 0) + info["qty"]
+        name_value = existing.get("name") or info.get("name")
+        order["cards"][code] = riftbound_card_entry(
+            code, name_value, quantity, info["rotate"]
+        )
+        added += info["qty"]
+
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(order, f, indent=2)
+
+    return {"order": order, "added": added, "failed": failed}
 
 
 @app.post("/api/orders/{name}/prepare-mpc-files")
