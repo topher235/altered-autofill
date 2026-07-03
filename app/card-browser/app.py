@@ -45,6 +45,11 @@ import riftbound_fetch  # noqa: E402
 DEFAULT_MPC_CARDSTOCK = "(S30) Standard Smooth"
 DEFAULT_MPC_FOIL = False
 PRINT_IMAGE_EXT = ".png"
+# Largest MPC project bracket. Orders above this are split into multiple
+# cards.xml files so the desktop tool treats them as separate projects; a
+# single oversized order is NOT split by the tool (order.py:707 short-circuits
+# on one order) and is rejected against this cap at execution time.
+MPC_MAX_CARDS_PER_ORDER = 612
 
 
 class CreateOrderBody(BaseModel):
@@ -304,23 +309,19 @@ def clear_order_csv_outputs(csv_path: Path):
             path.unlink()
 
 
-def write_prep_manifest(order_name: str, csv_paths: list[Path], xml_path: Path, front_ids: list[str]):
+def write_prep_manifest(order_name: str, csv_paths: list[Path], xml_paths: list[Path], front_ids: list[str]):
     with open(PREP_MANIFEST_PATH, "w", encoding="utf-8") as f:
         json.dump(
             {
                 "order": order_name,
                 "csv": [str(path) for path in csv_paths],
-                "xml": str(xml_path),
+                "xml": [str(path) for path in xml_paths],
                 "front_ids": front_ids,
                 "prepared": datetime.now(timezone.utc).isoformat(),
             },
             f,
             indent=2,
         )
-
-
-def expected_cards_xml_path() -> Path:
-    return OUTPUT_PATH / "cards.xml"
 
 
 def ensure_default_cardback() -> Path:
@@ -346,60 +347,128 @@ def add_text_element(parent: ElementTree.Element, tag: str, value: str | int | b
     return child
 
 
-def write_mpc_cards_xml(order: dict, xml_path: Path) -> list[str]:
-    root = ElementTree.Element("order")
-    details = ElementTree.SubElement(root, "details")
-    total_quantity = sum(
-        max(0, int(card.get("quantity", 0)))
-        for card in order.get("cards", {}).values()
-    )
-    add_text_element(details, "quantity", total_quantity)
-    add_text_element(details, "stock", order.get("cardstock") or DEFAULT_MPC_CARDSTOCK)
-    add_text_element(details, "foil", bool(order.get("foil", DEFAULT_MPC_FOIL)))
-
-    fronts = ElementTree.SubElement(root, "fronts")
-    slot = 0
-    front_ids = []
-    ext = normalise_extension(PRINT_IMAGE_EXT)
+def batch_order_cards(order: dict, max_per_batch: int) -> list[list[tuple[dict, int]]]:
+    """Split an order's cards into batches of at most ``max_per_batch`` cards,
+    splitting a single card's quantity across batches when it straddles the
+    bracket boundary. Mirrors split_cards in tools/order-to-csv.py so the XML
+    batches line up with the CSV batches."""
+    batches: list[list[tuple[dict, int]]] = []
+    current: list[tuple[dict, int]] = []
+    count = 0
     for card in order.get("cards", {}).values():
-        quantity = max(0, int(card.get("quantity", 0)))
-        if quantity == 0:
-            continue
+        remaining = max(0, int(card.get("quantity", 0)))
+        while remaining > 0:
+            space = max_per_batch - count
+            if space == 0:
+                batches.append(current)
+                current = []
+                count = 0
+                space = max_per_batch
+            take = min(remaining, space)
+            current.append((card, take))
+            count += take
+            remaining -= take
+    if current:
+        batches.append(current)
+    return batches
 
-        front_id = local_file_identifier(card, ext, "./")
-        front_ids.append(front_id)
-        card_el = ElementTree.SubElement(fronts, "card")
-        add_text_element(card_el, "id", front_id)
-        add_text_element(card_el, "sourceType", "Local File")
-        add_text_element(card_el, "slots", ",".join(str(index) for index in range(slot, slot + quantity)))
-        add_text_element(card_el, "name", print_filename(card, ext))
-        add_text_element(card_el, "query", card.get("name") or card.get("reference") or "")
-        slot += quantity
 
-    add_text_element(
-        root,
-        "cardback",
-        local_file_identifier_for_filename(
-            DEFAULT_CARDBACK_FILENAME,
-            "./",
-            DEFAULT_CARDBACK_DIR,
-        ),
+def write_mpc_cards_xml(order: dict, output_dir: Path) -> tuple[list[Path], list[str]]:
+    """Write one cards.xml per MPC bracket. Orders at or below the bracket cap
+    produce a single ``cards.xml``; larger orders produce ``cards-1.xml`` ..
+    ``cards-N.xml`` (each <= MPC_MAX_CARDS_PER_ORDER) so the desktop tool loads
+    them as separate projects. Returns the written paths and the de-duplicated
+    list of front image ids across all batches."""
+    batches = batch_order_cards(order, MPC_MAX_CARDS_PER_ORDER)
+    ext = normalise_extension(PRINT_IMAGE_EXT)
+    cardback_id = local_file_identifier_for_filename(
+        DEFAULT_CARDBACK_FILENAME,
+        "./",
+        DEFAULT_CARDBACK_DIR,
     )
+    multiple = len(batches) > 1
+    xml_paths: list[Path] = []
+    front_ids: list[str] = []
+    seen_front_ids: set[str] = set()
 
-    ElementTree.indent(root, space="  ")
-    ElementTree.ElementTree(root).write(xml_path, encoding="utf-8", xml_declaration=False)
-    return front_ids
+    for index, batch in enumerate(batches, start=1):
+        root = ElementTree.Element("order")
+        details = ElementTree.SubElement(root, "details")
+        batch_quantity = sum(quantity for _, quantity in batch)
+        add_text_element(details, "quantity", batch_quantity)
+        add_text_element(details, "stock", order.get("cardstock") or DEFAULT_MPC_CARDSTOCK)
+        add_text_element(details, "foil", bool(order.get("foil", DEFAULT_MPC_FOIL)))
+
+        fronts = ElementTree.SubElement(root, "fronts")
+        slot = 0
+        for card, quantity in batch:
+            front_id = local_file_identifier(card, ext, "./")
+            if front_id not in seen_front_ids:
+                seen_front_ids.add(front_id)
+                front_ids.append(front_id)
+            card_el = ElementTree.SubElement(fronts, "card")
+            add_text_element(card_el, "id", front_id)
+            add_text_element(card_el, "sourceType", "Local File")
+            add_text_element(card_el, "slots", ",".join(str(i) for i in range(slot, slot + quantity)))
+            add_text_element(card_el, "name", print_filename(card, ext))
+            add_text_element(card_el, "query", card.get("name") or card.get("reference") or "")
+            slot += quantity
+
+        add_text_element(root, "cardback", cardback_id)
+
+        ElementTree.indent(root, space="  ")
+        xml_path = output_dir / (f"cards-{index}.xml" if multiple else "cards.xml")
+        ElementTree.ElementTree(root).write(xml_path, encoding="utf-8", xml_declaration=False)
+        xml_paths.append(xml_path)
+
+    return xml_paths, front_ids
 
 
 def active_xml_paths() -> list[Path]:
     return sorted(OUTPUT_PATH.glob("*.xml"))
 
 
-def archive_other_xmls(keep_xml: Path):
-    keep_xml = keep_xml.resolve()
+def cards_xml_paths_in_output() -> list[Path]:
+    """The cards.xml (single order) or cards-1.xml..cards-N.xml (split order)
+    files currently sitting in the output folder."""
+    paths = []
+    single = OUTPUT_PATH / "cards.xml"
+    if single.exists():
+        paths.append(single)
+    paths.extend(sorted(OUTPUT_PATH.glob("cards-*.xml")))
+    return paths
+
+
+def archive_prepared_cards_xmls():
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    for xml_path in cards_xml_paths_in_output():
+        xml_path.replace(xml_path.with_name(f"{xml_path.stem}.{timestamp}.xml.stale"))
+
+
+def prepared_cards_xml_paths() -> list[Path]:
+    """The cards.xml file(s) recorded by the most recent prepare step, falling
+    back to whatever cards*.xml is present in the output folder."""
+    if PREP_MANIFEST_PATH.exists():
+        with open(PREP_MANIFEST_PATH, encoding="utf-8") as f:
+            manifest = json.load(f)
+        xml_entry = manifest.get("xml")
+        if isinstance(xml_entry, list):
+            paths = [Path(p) for p in xml_entry]
+        elif xml_entry:
+            paths = [Path(xml_entry)]
+        else:
+            paths = []
+        existing = [p for p in paths if p.exists()]
+        if existing:
+            return existing
+    return cards_xml_paths_in_output()
+
+
+def archive_other_xmls(keep_xmls: list[Path]):
+    keep = {xml_path.resolve() for xml_path in keep_xmls}
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     for xml_path in active_xml_paths():
-        if xml_path.resolve() == keep_xml:
+        if xml_path.resolve() in keep:
             continue
         xml_path.replace(xml_path.with_name(f"{xml_path.stem}.{timestamp}.xml.stale"))
 
@@ -411,11 +480,15 @@ def resolve_output_file(identifier: str) -> Path:
     return candidate
 
 
-def validate_cards_xml(cards_xml: Path) -> tuple[bool, str]:
+def _validate_single_cards_xml(cards_xml: Path) -> tuple[bool, str, list[str]]:
+    """Structural + referenced-file check for one cards.xml. Returns
+    (ok, error, front_ids); the manifest/front-id-set comparison is handled by
+    validate_cards_xmls across the whole batch (a split order's files each hold
+    only a subset of the prepared cards)."""
     try:
         tree = ElementTree.parse(cards_xml)
     except ElementTree.ParseError as e:
-        return False, f"{cards_xml.name} could not be read: {e}"
+        return False, f"{cards_xml.name} could not be read: {e}", []
 
     root = tree.getroot()
     xml_front_ids = [
@@ -425,22 +498,7 @@ def validate_cards_xml(cards_xml: Path) -> tuple[bool, str]:
     xml_front_ids = [front_id for front_id in xml_front_ids if front_id]
 
     if not xml_front_ids:
-        return False, f"{cards_xml.name} does not contain any front images."
-
-    if PREP_MANIFEST_PATH.exists():
-        with open(PREP_MANIFEST_PATH, encoding="utf-8") as f:
-            manifest = json.load(f)
-        expected_front_ids = set(manifest.get("front_ids", []))
-        actual_front_ids = set(xml_front_ids)
-        if expected_front_ids and expected_front_ids != actual_front_ids:
-            return (
-                False,
-                (
-                    f"{cards_xml.name} does not match the most recently prepared order. "
-                    "Upload the latest CSV to MPC Autofill, export a fresh cards.xml, "
-                    "and save it in the output folder."
-                ),
-            )
+        return False, f"{cards_xml.name} does not contain any front images.", []
 
     missing = []
     for card in root.findall("./fronts/card"):
@@ -451,7 +509,7 @@ def validate_cards_xml(cards_xml: Path) -> tuple[bool, str]:
                 if not resolve_output_file(front_id).exists():
                     missing.append(front_id)
             except ValueError as e:
-                return False, str(e)
+                return False, str(e), []
 
     cardback = (root.findtext("./cardback") or "").strip(' "')
     if cardback:
@@ -459,7 +517,7 @@ def validate_cards_xml(cards_xml: Path) -> tuple[bool, str]:
             if not resolve_output_file(cardback).exists():
                 missing.append(cardback)
         except ValueError as e:
-            return False, str(e)
+            return False, str(e), []
 
     if missing:
         preview = ", ".join(missing[:3])
@@ -471,7 +529,40 @@ def validate_cards_xml(cards_xml: Path) -> tuple[bool, str]:
                 "Upload the latest CSV to MPC Autofill, export a fresh cards.xml, "
                 "and save it in the output folder."
             ),
+            [],
         )
+
+    return True, "", xml_front_ids
+
+
+def validate_cards_xmls(cards_xmls: list[Path], check_manifest: bool = True) -> tuple[bool, str]:
+    """Validate one or more prepared cards.xml files. Each file is checked for
+    structure and referenced images; the union of their front ids is compared
+    against the prepare manifest so a split order validates as a whole."""
+    if not cards_xmls:
+        return False, "No cards.xml files were found to validate."
+
+    all_front_ids: list[str] = []
+    for cards_xml in cards_xmls:
+        ok, error, front_ids = _validate_single_cards_xml(cards_xml)
+        if not ok:
+            return False, error
+        all_front_ids.extend(front_ids)
+
+    if check_manifest and PREP_MANIFEST_PATH.exists():
+        with open(PREP_MANIFEST_PATH, encoding="utf-8") as f:
+            manifest = json.load(f)
+        expected_front_ids = set(manifest.get("front_ids", []))
+        actual_front_ids = set(all_front_ids)
+        if expected_front_ids and expected_front_ids != actual_front_ids:
+            return (
+                False,
+                (
+                    "cards.xml does not match the most recently prepared order. "
+                    "Upload the latest CSV to MPC Autofill, export a fresh cards.xml, "
+                    "and save it in the output folder."
+                ),
+            )
 
     return True, ""
 
@@ -719,10 +810,11 @@ def prepare_mpc_files(name: str):
     OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
     csv_path = OUTPUT_PATH / f"{name}.csv"
     clear_order_csv_outputs(csv_path)
-    expected_xml = expected_cards_xml_path()
-    if expected_xml.exists():
-        archived_name = f"{expected_xml.stem}.{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}.xml.stale"
-        expected_xml.replace(OUTPUT_PATH / archived_name)
+    # Drop the previous prepare's manifest and archive its cards.xml file(s) so
+    # a smaller re-prepare cannot leave stale cards-N.xml siblings behind.
+    if PREP_MANIFEST_PATH.exists():
+        PREP_MANIFEST_PATH.unlink()
+    archive_prepared_cards_xmls()
 
     bleed = run_command([sys.executable, str(TOOLS_PATH / "add-bleed.py"), name], cwd=USER_ROOT)
     if bleed.returncode != 0:
@@ -737,29 +829,36 @@ def prepare_mpc_files(name: str):
 
     try:
         ensure_default_cardback()
-        xml_front_ids = write_mpc_cards_xml(order, expected_xml)
+        xml_paths, xml_front_ids = write_mpc_cards_xml(order, OUTPUT_PATH)
     except Exception as e:
         return JSONResponse({"error": f"Failed to write MPC Autofill XML: {e}"}, status_code=500)
 
-    valid_xml, validation_error = validate_cards_xml(expected_xml)
+    if not xml_paths:
+        return JSONResponse(
+            {"error": "This order has no cards to prepare.", "output_folder": str(OUTPUT_PATH)},
+            status_code=422,
+        )
+
+    valid_xml, validation_error = validate_cards_xmls(xml_paths, check_manifest=False)
     if not valid_xml:
         return JSONResponse(
             {
                 "error": validation_error,
                 "output_folder": str(OUTPUT_PATH),
-                "expected_xml": str(expected_xml),
+                "expected_xml": [str(path) for path in xml_paths],
             },
             status_code=500,
         )
 
     csv_paths = generated_csv_paths(csv_path)
-    write_prep_manifest(name, csv_paths, expected_xml, xml_front_ids)
+    write_prep_manifest(name, csv_paths, xml_paths, xml_front_ids)
 
     return {
         "ok": True,
         "output_folder": str(OUTPUT_PATH),
         "csv": [str(path) for path in csv_paths],
-        "expected_xml": str(expected_xml),
+        "xml": [str(path) for path in xml_paths],
+        "split": len(xml_paths) > 1,
         "bleed_stdout": bleed.stdout,
         "csv_stdout": csv_result.stdout,
     }
@@ -779,8 +878,8 @@ def run_mpc_autofill_for_order(name: str):
     if path is None or not path.exists():
         return JSONResponse({"error": "Order not found"}, status_code=404)
 
-    order_xml = expected_cards_xml_path()
-    if not order_xml.exists():
+    order_xmls = prepared_cards_xml_paths()
+    if not order_xmls:
         return JSONResponse(
             {
                 "error": (
@@ -788,18 +887,17 @@ def run_mpc_autofill_for_order(name: str):
                     "MPC Autofill."
                 ),
                 "output_folder": str(OUTPUT_PATH),
-                "expected_xml": str(order_xml),
             },
             status_code=422,
         )
 
-    valid_xml, validation_error = validate_cards_xml(order_xml)
+    valid_xml, validation_error = validate_cards_xmls(order_xmls)
     if not valid_xml:
         return JSONResponse(
             {
                 "error": validation_error,
                 "output_folder": str(OUTPUT_PATH),
-                "expected_xml": str(order_xml),
+                "expected_xml": [str(path) for path in order_xmls],
             },
             status_code=422,
         )
@@ -809,7 +907,9 @@ def run_mpc_autofill_for_order(name: str):
         return JSONResponse({"error": error}, status_code=500)
 
     python_path = desktop_tool_python()
-    archive_other_xmls(order_xml)
+    # Keep the whole prepared set so the desktop tool loads each bracket as its
+    # own project; archive only unrelated leftover XMLs.
+    archive_other_xmls(order_xmls)
     try:
         popen_kwargs: dict = {"cwd": MPC_DESKTOP_TOOL_PATH}
         if os.name == "nt":
@@ -826,7 +926,14 @@ def run_mpc_autofill_for_order(name: str):
     except OSError as e:
         return JSONResponse({"error": str(e)}, status_code=500)
 
-    return {"ok": True, "message": "MPC Autofill desktop tool started."}
+    message = "MPC Autofill desktop tool started."
+    if len(order_xmls) > 1:
+        message += (
+            f" This order was split into {len(order_xmls)} projects "
+            f"(MPC's {MPC_MAX_CARDS_PER_ORDER}-card max) — when the tool lists the "
+            "XML files, select all of them."
+        )
+    return {"ok": True, "message": message}
 
 
 @app.post("/api/run-mpc-autofill")

@@ -612,7 +612,12 @@ async function prepareMpcFiles() {
       `/api/orders/${encodeURIComponent(state.currentOrderName)}/prepare-mpc-files`
     );
     const csvLabel = Array.isArray(data.csv) ? data.csv.join(", ") : data.csv;
-    setWorkflowMessage(`Prepared ${csvLabel} and ${data.expected_xml}.`);
+    const xmlList = Array.isArray(data.xml) ? data.xml : [data.xml];
+    const xmlLabel = xmlList.join(", ");
+    const splitNote = data.split
+      ? ` Order exceeds MPC's 612-card max, so it was split into ${xmlList.length} projects; select all of them when running MPC Autofill.`
+      : "";
+    setWorkflowMessage(`Prepared ${csvLabel} and ${xmlLabel}.${splitNote}`);
   } catch (e) {
     setWorkflowMessage(e.message);
   } finally {
